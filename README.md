@@ -11,6 +11,8 @@ Shared platform code for the Go backends (bookmarks, wheelgpt, narfy-market, sch
 | `metrics` | Prometheus registry with Go/process/build/DB collectors and HTTP middleware |
 | `server` | Health/ready probes, request logger, security headers, proxy IP, CSRF, serve/shutdown |
 | `jobs` | `Every` for periodic background work |
+| `oidc` | Login through an external OpenID Connect provider (`Begin`, `Finish`) |
+| `oidc/oidctest` | Login provider without passwords for tests, `go run ./cmd/dev-idp` runs it locally |
 | `logging` | `Setup` for the default slog logger |
 
 ## Rules
