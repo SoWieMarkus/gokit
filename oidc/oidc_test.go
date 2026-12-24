@@ -65,6 +65,7 @@ func finish(c *oidc.Client, cookie *http.Cookie, query url.Values) (oidc.Claims,
 func TestLogin(t *testing.T) {
 	t.Parallel()
 	p := oidctest.Start(t, "app", "secret")
+	p.SetPicture("https://id.example/anna.png")
 	c := newClient(p.Issuer, "secret")
 	cookie, target := begin(t, c)
 	query := visit(t, target)
@@ -73,7 +74,7 @@ func TestLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (oidc.Claims{Issuer: p.Issuer, Subject: oidctest.Subject("anna"), Username: "anna"}); claims != want {
+	if want := (oidc.Claims{Issuer: p.Issuer, Subject: oidctest.Subject("anna"), Username: "anna", Picture: "https://id.example/anna.png"}); claims != want {
 		t.Fatalf("got %+v, want %+v", claims, want)
 	}
 	if d.ReturnTo != "/settings" {

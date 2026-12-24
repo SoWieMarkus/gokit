@@ -37,9 +37,10 @@ type Provider struct {
 	key *rsa.PrivateKey
 	mux *http.ServeMux
 
-	mu    sync.Mutex
-	user  string
-	codes map[string]grant
+	mu      sync.Mutex
+	user    string
+	picture string
+	codes   map[string]grant
 	// tokens maps access tokens to usernames.
 	tokens map[string]string
 }
@@ -85,6 +86,14 @@ func (p *Provider) SetUser(username string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.user = username
+}
+
+// SetPicture changes the URL of the profile picture everybody has. There is
+// none by default.
+func (p *Provider) SetPicture(target string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.picture = target
 }
 
 // Subject of a username.
@@ -208,12 +217,17 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 func (p *Provider) userinfo(w http.ResponseWriter, r *http.Request) {
 	p.mu.Lock()
 	user, ok := p.tokens[trimBearer(r.Header.Get("Authorization"))]
+	picture := p.picture
 	p.mu.Unlock()
 	if !ok {
 		http.Error(w, "unknown token", http.StatusUnauthorized)
 		return
 	}
-	writeJSON(w, map[string]string{"sub": Subject(user), "preferred_username": user})
+	claims := map[string]string{"sub": Subject(user), "preferred_username": user}
+	if picture != "" {
+		claims["picture"] = picture
+	}
+	writeJSON(w, claims)
 }
 
 func (p *Provider) logout(w http.ResponseWriter, _ *http.Request) {

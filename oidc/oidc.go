@@ -7,6 +7,7 @@
 package oidc
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -63,6 +64,9 @@ type Claims struct {
 	Subject string
 	// Username the user has at the provider, may be empty.
 	Username string
+	// Picture is the URL of the profile picture, may be empty. Users can
+	// choose it at some providers, so do not trust where it points to.
+	Picture string
 }
 
 // Client talks to one provider. Create it with New.
@@ -182,24 +186,45 @@ func (c *Client) exchange(ctx context.Context, oauth *oauth2.Config, provider *g
 
 	var profile struct {
 		Username string `json:"preferred_username"`
+		Picture  string `json:"picture"`
 	}
 	if err := idToken.Claims(&profile); err != nil {
 		return Claims{}, fmt.Errorf("read claims: %w", err)
 	}
-	if profile.Username == "" && provider.UserInfoEndpoint() != "" {
+	claims := Claims{Issuer: idToken.Issuer, Subject: idToken.Subject, Username: profile.Username, Picture: profile.Picture}
+	if (claims.Username == "" || claims.Picture == "") && provider.UserInfoEndpoint() != "" {
 		// Some providers only put the profile into the userinfo endpoint.
-		info, err := provider.UserInfo(ctx, oauth2.StaticTokenSource(token))
+		err := addUserInfo(ctx, provider, token, &claims)
+		if err != nil && claims.Username == "" {
+			return Claims{}, err
+		}
 		if err != nil {
-			return Claims{}, fmt.Errorf("get userinfo: %w", err)
-		}
-		if info.Subject != idToken.Subject {
-			return Claims{}, errors.New("userinfo belongs to another user")
-		}
-		if err := info.Claims(&profile); err != nil {
-			return Claims{}, fmt.Errorf("read userinfo: %w", err)
+			// Nobody should be locked out because of a missing picture.
+			slog.WarnContext(ctx, "login without the profile picture", "error", err)
 		}
 	}
-	return Claims{Issuer: idToken.Issuer, Subject: idToken.Subject, Username: profile.Username}, nil
+	return claims, nil
+}
+
+// addUserInfo fills what the id token did not say about the user.
+func addUserInfo(ctx context.Context, provider *gooidc.Provider, token *oauth2.Token, claims *Claims) error {
+	info, err := provider.UserInfo(ctx, oauth2.StaticTokenSource(token))
+	if err != nil {
+		return fmt.Errorf("get userinfo: %w", err)
+	}
+	if info.Subject != claims.Subject {
+		return errors.New("userinfo belongs to another user")
+	}
+	var profile struct {
+		Username string `json:"preferred_username"`
+		Picture  string `json:"picture"`
+	}
+	if err := info.Claims(&profile); err != nil {
+		return fmt.Errorf("read userinfo: %w", err)
+	}
+	claims.Username = cmp.Or(claims.Username, profile.Username)
+	claims.Picture = cmp.Or(claims.Picture, profile.Picture)
+	return nil
 }
 
 // connect loads the provider's configuration once and keeps it. Failures are
